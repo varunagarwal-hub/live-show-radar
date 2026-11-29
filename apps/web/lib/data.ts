@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { radarConfig } from "@radar/config";
 import { airportFor, isBookingLikeUrl, isTrackingLink, ticketSearchUrl, decideByDeadline, fetchBusy, findClashes, flightsSearchUrl, istDate, addDays, normalizeCity, weekPart, type Busy, type Clash } from "@radar/core";
 import { followsArtist, mutedFor, tierFor } from "@radar/core/db/people";
@@ -233,12 +233,18 @@ export async function loadArtists(v: Viewer) {
 
 export async function loadHealth() {
   const { db } = await getDb();
-  const [health, runs, accounts] = await Promise.all([
+  const [health, runs, accounts, lastRuns] = await Promise.all([
     db.select().from(sourceHealth).orderBy(asc(sourceHealth.source)),
     db.select().from(jobRuns).orderBy(desc(jobRuns.startedAt)).limit(60),
     db.select().from(watchedAccounts).orderBy(asc(watchedAccounts.handle)),
+    // Per job, not from the recent runs above: the weekly job would fall out of that window.
+    db
+      .selectDistinctOn([jobRuns.job], { job: jobRuns.job, finishedAt: jobRuns.finishedAt })
+      .from(jobRuns)
+      .where(and(ne(jobRuns.status, "error"), isNotNull(jobRuns.finishedAt)))
+      .orderBy(jobRuns.job, desc(jobRuns.finishedAt)),
   ]);
   const lastOk = new Map<string, Date>();
-  for (const r of runs) if (r.status !== "error" && r.finishedAt && !lastOk.has(r.job)) lastOk.set(r.job, r.finishedAt);
+  for (const r of lastRuns) if (r.finishedAt) lastOk.set(r.job, r.finishedAt);
   return { health, runs, accounts, lastOk };
 }
