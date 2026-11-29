@@ -145,3 +145,43 @@ describe("dry-run poll cycle", () => {
     expect(row).toMatchObject({ processed: false, processAttempts: 0 });
   });
 });
+
+describe("late coverage of a show that just happened", () => {
+  it("joins the recent past show instead of creating an undated duplicate", async () => {
+    await h.db.insert(artists).values({ id: 4, name: "A.R. Rahman", priorityTier: "A", followed: true });
+    const [past] = await h.db
+      .insert(events)
+      .values({ artistId: 4, city: "Mumbai", date: "2026-10-06", venue: "Jio World Garden", fingerprint: "4|mumbai|2026-10-06", confidence: 0.95, urgency: "urgent" })
+      .returning();
+    const item = {
+      ...NEWS_PRATEEK,
+      externalId: "CBMiNEWS10",
+      text: "News headline: Jonita Gandhi to join A.R. Rahman at the Mumbai leg of The Wonderment Tour",
+      meta: { artistId: 4 },
+    };
+    const llm3 = fixtureLlm();
+    const sink = recordingSink();
+    const before = (await h.db.select().from(events)).length;
+    await runPoll({
+      getDb: async () => h,
+      llm: {
+        generateJson: async (req, schema) =>
+          req.user.includes("Wonderment")
+            ? { provider: "fixture", data: schema.parse({ is_show_announcement: true, artist_names: ["A.R. Rahman"], city: "Mumbai", venue: null, date: null, event_type: "concert", tiers: [], early_bird: { status: "unknown", opens_at: null, closes_at: null }, confidence: 0.8, evidence: "Mumbai leg of The Wonderment Tour", other_dates: [], country: "India" }) }
+            : llm3.generateJson(req, schema),
+      },
+      tg: sink,
+      chatId: "TEST_CHAT",
+      dryRun: true,
+      sources: [new FixtureSource("news", [item])],
+      state,
+      snapshot: null,
+      now: NOW,
+      log: () => {},
+    });
+    expect((await h.db.select().from(events)).length).toBe(before);
+    const linked = await h.db.select().from(eventSources).where(eq(eventSources.eventId, past!.id));
+    expect(linked.map((s) => s.url)).toContain(item.url);
+    expect(sink.messages.filter((m) => m.html.includes("Rahman"))).toHaveLength(0);
+  });
+});

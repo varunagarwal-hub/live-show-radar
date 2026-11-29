@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { radarConfig } from "@radar/config";
-import { airportFor, isBookingLikeUrl, ticketSearchUrl, decideByDeadline, fetchBusy, findClashes, flightsSearchUrl, istDate, addDays, normalizeCity, weekPart, type Busy, type Clash } from "@radar/core";
+import { airportFor, isBookingLikeUrl, isTrackingLink, ticketSearchUrl, decideByDeadline, fetchBusy, findClashes, flightsSearchUrl, istDate, addDays, normalizeCity, weekPart, type Busy, type Clash } from "@radar/core";
 import { followsArtist, mutedFor, tierFor } from "@radar/core/db/people";
 import { artists, decisions, events, eventSources, follows, jobRuns, playlists, sourceHealth, watchedAccounts } from "@radar/core/db/schema";
 import type { TierJson } from "@radar/core/db/schema";
@@ -166,7 +166,7 @@ export async function loadShows(v: Viewer, q: ShowQuery = {}, now = new Date()):
       date: e.date,
       endDate: e.endDate,
       eventType: e.eventType,
-      ticketUrl: e.ticketUrl ?? e.bookingUrl,
+      ticketUrl: (isTrackingLink(e.ticketUrl) ? null : e.ticketUrl) ?? e.bookingUrl,
       bioUrl: isBookingLikeUrl(a.bioUrl) ? a.bioUrl : null,
       searchUrl: ticketSearchUrl(a.name, e.city, e.date),
       tiers: e.tiers,

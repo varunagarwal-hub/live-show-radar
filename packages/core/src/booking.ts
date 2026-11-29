@@ -29,6 +29,26 @@ const TICKETING_HOST = /(^|\.)(district\.in|bookmyshow\.com|skillboxes\.com|insi
 /** Landing, listing and search pages: never a booking page for one show. */
 const NOT_EVENT_PATH = /^\/?$|\/(explore|search|discover|home|city|cities|venues?|artists?|movies|plays|sports|activities|campaigns?|offers?)(\/|$)|\/events\/?$/i;
 
+/**
+ * Click-tracking and personal redirect links from emails (Bandsintown and Songkick send through
+ * SendGrid, Mailchimp and similar). They carry the reader's account ID and can expire, so they
+ * are never stored as a show's ticket link; the booking lookup finds the official page instead.
+ */
+const TRACKING_HOST = /(^|\.)(sendgrid\.net|list-manage\.com|mcusercontent\.com|mailchi\.mp|mandrillapp\.com|mailgun\.org|sparkpostmail\.com|rs6\.net|hubspotlinks\.com|klclick\.com|klclick1\.com|click\.[a-z0-9-]+\.[a-z.]+)$/i;
+
+export function isTrackingLink(url: string | null | undefined): boolean {
+  if (!url) return false;
+  try {
+    const u = new URL(url);
+    if (TRACKING_HOST.test(u.hostname) || /^(ct|click|clicks|links?|email|e|trk|track)\d*\./i.test(u.hostname)) return true;
+    // Bandsintown's ticket redirect (/t/<id>?user_id=…) and anything tagged with a reader's ID.
+    if (/(^|\.)bandsintown\.com$/i.test(u.hostname) && /^\/t\//.test(u.pathname)) return true;
+    return ["user_id", "uid", "subscriber_id", "recipient_id"].some((k) => u.searchParams.has(k));
+  } catch {
+    return true;
+  }
+}
+
 /** An event page on an Indian ticketing site (not its home, city, search or artist page). */
 export function isEventPageUrl(url: string | null | undefined): boolean {
   if (!url) return false;

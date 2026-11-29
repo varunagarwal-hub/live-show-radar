@@ -1,12 +1,15 @@
 import { and, eq, gte, inArray } from "drizzle-orm";
 import { radarConfig } from "@radar/config";
 import {
+  addDays,
   computeUrgency,
   eventKeyboard,
   findExisting,
   fingerprint,
   formatAlert,
   formatTourDate,
+  istDate,
+  isTrackingLink,
   matchArtist,
   mergeEvent,
   normalizeCity,
@@ -47,6 +50,7 @@ export interface CandidateSource {
 }
 
 const bump = (s: Record<string, number>, k: string, n = 1) => (s[k] = (s[k] ?? 0) + n);
+const RECENT_PAST_DAYS = 14;
 
 function toFields(c: ShowCandidate, artistId: number): EventFields {
   return {
@@ -56,7 +60,7 @@ function toFields(c: ShowCandidate, artistId: number): EventFields {
     date: c.date,
     endDate: c.endDate,
     eventType: c.eventType,
-    ticketUrl: c.ticketUrl,
+    ticketUrl: isTrackingLink(c.ticketUrl) ? null : c.ticketUrl,
     saleStartsAt: parseIstDateTime(c.saleStartsAt),
     earlyBirdStatus: c.earlyBird.status,
     earlyBirdOpensAt: parseIstDateTime(c.earlyBird.opens_at),
@@ -76,7 +80,7 @@ export class EventCache {
   constructor(private readonly h: DbHandle) {}
 
   async forArtist(artistId: number, now: Date): Promise<EventRow[]> {
-    if (!this.byArtist.has(artistId)) this.byArtist.set(artistId, await eventsForArtists(this.h, [artistId], now));
+    if (!this.byArtist.has(artistId)) this.byArtist.set(artistId, await eventsForArtists(this.h, [artistId], now, RECENT_PAST_DAYS));
     return this.byArtist.get(artistId)!;
   }
 
@@ -114,7 +118,12 @@ export async function storeCandidate(sc: StoreContext, cache: EventCache, c: Sho
   const artist = match.artist;
   const fields = toFields(c, artist.id);
   const existingRows = await cache.forArtist(artist.id, sc.now);
-  const existing = findExisting(fields, existingRows.map(asExisting));
+  // Upcoming shows first. Coverage often lands a few days after a show ("…joined him on stage in
+  // Mumbai"), so before creating a new show, check the artist's shows from the last two weeks too.
+  const yesterday = addDays(istDate(sc.now), -1);
+  const upcoming = existingRows.filter((r) => !r.date || r.date >= yesterday);
+  const recentPast = existingRows.filter((r) => r.date && r.date < yesterday);
+  const existing = findExisting(fields, upcoming.map(asExisting)) ?? findExisting(fields, recentPast.map(asExisting));
   let row: EventRow;
   let outcome: StoreOutcome;
 
@@ -176,6 +185,8 @@ export async function storeCandidate(sc: StoreContext, cache: EventCache, c: Sho
  * In dry-run mode members' alerts go to the test chat too, so nothing reaches real people.
  */
 export async function alertForEvent(sc: StoreContext, row: EventRow, artist: Pick<WatchArtist, "name" | "priorityTier" | "bioUrl">): Promise<void> {
+  // A show that's already over (late coverage joined to it) is news, not something to act on.
+  if (row.date && (row.endDate ?? row.date) < istDate(sc.now)) return;
   const sources = await sc.h.db.select({ source: eventSources.source, url: eventSources.url }).from(eventSources).where(eq(eventSources.eventId, row.id));
   const ae = toAlertEvent(row, artist, sources);
   ae.title = row.title;

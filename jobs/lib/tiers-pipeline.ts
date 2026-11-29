@@ -13,6 +13,7 @@ import {
   type BookingShow,
   formatReminder,
   istDate,
+  isTrackingLink,
   llmTierState,
   sendOnce,
   snapshotAgeMinutes,
@@ -57,7 +58,7 @@ export interface TiersDeps {
 const UNREADABLE_HOSTS = /(^|\.)(district\.in|bookmyshow\.com)$/i;
 const readable = (url: string) => {
   try {
-    return !UNREADABLE_HOSTS.test(new URL(url).hostname);
+    return !isTrackingLink(url) && !UNREADABLE_HOSTS.test(new URL(url).hostname);
   } catch {
     return false;
   }
@@ -261,7 +262,7 @@ async function lookUpBookingPages(d: TiersDeps, snapshot: Snapshot, today: strin
   const due = snapshot.upcoming
     .filter(
       (e) =>
-        !e.ticketUrl &&
+        (!e.ticketUrl || isTrackingLink(e.ticketUrl)) &&
         !e.bookingUrl &&
         e.city !== "TBA" &&
         (e.urgency !== "possible" || goingBy(e)) &&

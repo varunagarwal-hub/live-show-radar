@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bookingLines, isBookingLikeUrl, ticketSearchUrl } from "../src/telegram";
-import { isEventPageUrl, matchBookingLink, parseLinkPage, plausibleSearchedLink } from "../src/booking";
+import { isEventPageUrl, isTrackingLink, matchBookingLink, parseLinkPage, plausibleSearchedLink } from "../src/booking";
 
 const base = { artistName: "Anuv Jain", city: "Chennai", date: "2026-10-31" };
 
@@ -117,5 +117,22 @@ describe("searched links: tour and festival pages", () => {
   it("accepts thumpN event pages", () => {
     const arijit = { artistName: "Arijit Singh", city: "Bengaluru", date: "2027-03-13" };
     expect(plausibleSearchedLink(arijit, "https://thumpn.com/event/5BQNKL/arijit-singh-india-tour-bengaluru")).toBe(true);
+  });
+});
+
+describe("isTrackingLink", () => {
+  it("flags email click-tracking and personal redirect links", () => {
+    expect(isTrackingLink("https://u7507462.ct.sendgrid.net/ss/c/u001.abc/4vy/xyz/h4/h001.def")).toBe(true);
+    expect(isTrackingLink("https://u7507477.ct.sendgrid.net/ls/click?upn=u001.ffx")).toBe(true);
+    expect(isTrackingLink("https://www.bandsintown.com/t/108993560?user_id=1&came_from=316")).toBe(true);
+    expect(isTrackingLink("https://mailchi.mp/abc/def")).toBe(true);
+  });
+
+  it("leaves real ticket pages alone", () => {
+    expect(isTrackingLink("https://www.skillboxes.com/events/benny-dayal-live-in-bengaluru-sbcrcuwi")).toBe(false);
+    expect(isTrackingLink("https://in.bookmyshow.com/events/bangr-arena-ludhiana/ET00510588")).toBe(false);
+    expect(isTrackingLink("https://www.district.in/events/darshan-raval-love-letter-india-tour-bengaluru-2026-buy-tickets")).toBe(false);
+    expect(isTrackingLink("https://thumpn.com/event/NDYGDK/arijit-singh-india-tour-ahmedabad")).toBe(false);
+    expect(isTrackingLink(null)).toBe(false);
   });
 });

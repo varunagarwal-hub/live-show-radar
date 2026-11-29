@@ -115,9 +115,10 @@ export async function knownDedupKeys(h: DbHandle, keys: string[]): Promise<Set<s
 }
 
 /** Upcoming or undated events for these artists: the candidates a new source may merge into. */
-export async function eventsForArtists(h: DbHandle, artistIds: number[], now = new Date()) {
+/** Events for these artists from yesterday on (plus undated), or from `pastDays` ago when asked. */
+export async function eventsForArtists(h: DbHandle, artistIds: number[], now = new Date(), pastDays = 1) {
   if (!artistIds.length) return [];
-  const since = addDays(istDate(now), -1);
+  const since = addDays(istDate(now), -pastDays);
   return h.db
     .select()
     .from(events)

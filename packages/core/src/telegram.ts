@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { fetchJson, fetchWithRetry } from "./http";
 import type { TierJson } from "./db/schema";
+import { isTrackingLink } from "./booking";
 import { decideByDeadline, DEADLINE_LABEL } from "./deadline";
 import { URGENCY_EMOJI, type Urgency } from "./rules";
 import { countdown, daysUntil, formatDateIST, formatWhenIST } from "./time";
@@ -237,7 +238,7 @@ export function isBookingLikeUrl(url: string | null | undefined): boolean {
 
 /** "Open tickets", or the artist's link page plus a plain search when no booking page is known. */
 export function bookingLines(e: Pick<AlertEvent, "ticketUrl" | "bookingUrl" | "bioUrl" | "artistName" | "city" | "date">): string[] {
-  const direct = e.ticketUrl ?? e.bookingUrl;
+  const direct = (isTrackingLink(e.ticketUrl) ? null : e.ticketUrl) ?? e.bookingUrl;
   if (direct) return [`🛒 ${link(direct, "Open tickets")}`];
   const lines: string[] = [];
   if (isBookingLikeUrl(e.bioUrl)) lines.push(`🛒 ${link(e.bioUrl!, "Artist's links")} (booking links are usually here)`);
